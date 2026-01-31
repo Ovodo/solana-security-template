@@ -2,175 +2,220 @@ use anchor_lang::prelude::*;
 
 declare_id!("715DoeQzoJSQmhmAyPmmEQZYsjoUoTo4kY1uTsnL8WTi");
 
+pub mod state;
+pub mod vulnerable;
+pub mod secure;
+
 #[program]
 pub mod security_template {
     use super::*;
 
-    pub fn initialize(ctx: Context<Initialize>) -> Result<()> {
-        msg!("Greetings from: {:?}", ctx.program_id);
+    pub fn initialize(_ctx: Context<Initialize>) -> Result<()> {
+        msg!("Security Story: Father -> Son -> Bank");
         Ok(())
     }
 
-    // Initialize a plain Vault (for testing)
-    pub fn init_vault(ctx: Context<InitVault>, owner: Pubkey, balance: u64) -> Result<()> {
-        let vault = &mut ctx.accounts.vault;
-        vault.owner = owner;
-        vault.balance = balance;
+    // ========================================================================
+    // 1. CLAIM CHECK (Missing Signer)
+    // Story: Someone claims to be sent by Father without Father's signature
+    // ========================================================================
+    pub fn claim_check_vulnerable(ctx: Context<ClaimCheckVulnerable>, amount: u64) -> Result<()> {
+        vulnerable::story_claim::claim(ctx, amount)
+    }
+
+    pub fn claim_check_secure(ctx: Context<ClaimCheckSecure>, amount: u64) -> Result<()> {
+        secure::story_claim::claim(ctx, amount)
+    }
+
+    // ========================================================================
+    // 2. TRANSFER TREASURY (Missing Owner Check)
+    // Story: Anyone can change treasury owner without authorization
+    // ========================================================================
+    pub fn transfer_treasury_vulnerable(ctx: Context<TransferTreasuryVulnerable>) -> Result<()> {
+        vulnerable::story_owner::transfer(ctx)
+    }
+
+    pub fn transfer_treasury_secure(ctx: Context<TransferTreasurySecure>) -> Result<()> {
+        secure::story_owner::transfer(ctx)
+    }
+
+    // ========================================================================
+    // 3. ACCESS SON (Unsafe PDA)
+    // Story: Fake Son account is accepted without PDA validation
+    // ========================================================================
+    pub fn access_son_vulnerable(ctx: Context<AccessSonVulnerable>) -> Result<()> {
+        vulnerable::story_pda::access(ctx)
+    }
+
+    pub fn access_son_secure(ctx: Context<AccessSonSecure>) -> Result<()> {
+        secure::story_pda::access(ctx)
+    }
+
+    // ========================================================================
+    // 4. ADD ALLOWANCE (Integer Overflow)
+    // Story: Huge amount causes allowance to overflow and wrap
+    // ========================================================================
+    pub fn add_allowance_vulnerable(ctx: Context<AllowanceVulnerable>, amount: u64) -> Result<()> {
+        vulnerable::story_overflow::add_allowance(ctx, amount)
+    }
+
+    pub fn add_allowance_secure(ctx: Context<AllowanceSecure>, amount: u64) -> Result<()> {
+        secure::story_overflow::add_allowance(ctx, amount)
+    }
+
+    // ========================================================================
+    // 5. UNSAFE CPI (Arbitrary CPI)
+    // Story: Bank forwards Father's authority to an untrusted program
+    // ========================================================================
+    pub fn unsafe_cpi_vulnerable(ctx: Context<UnsafeCpiVulnerable>) -> Result<()> {
+        vulnerable::unsafe_cpi::call(ctx)
+    }
+
+    pub fn unsafe_cpi_secure(ctx: Context<UnsafeCpiSecure>) -> Result<()> {
+        secure::unsafe_cpi::call(ctx)
+    }
+
+    // ========================================================================
+    // INITIALIZATION HELPERS
+    // ========================================================================
+    pub fn init_treasury(ctx: Context<InitTreasury>, balance: u64) -> Result<()> {
+        let treasury = &mut ctx.accounts.treasury;
+        treasury.owner = ctx.accounts.authority.key();
+        treasury.balance = balance;
         Ok(())
     }
 
-    // Initialize a PDA-backed Vault using seeds ["vault", authority]
-    pub fn init_vault_pda(ctx: Context<InitVaultPda>, owner: Pubkey, balance: u64) -> Result<()> {
-        let vault = &mut ctx.accounts.vault;
-        vault.owner = owner;
-        vault.balance = balance;
+    pub fn init_son(ctx: Context<InitSon>) -> Result<()> {
+        let son = &mut ctx.accounts.son;
+        son.father = ctx.accounts.father.key();
+        son.allowance = 0;
         Ok(())
-    }
-
-    pub fn init_config(ctx: Context<InitConfig>, owner: Pubkey) -> Result<()> {
-        let config = &mut ctx.accounts.config;
-        config.owner = owner;
-        Ok(())
-    }
-
-    // Examples - vulnerable vs secure wrappers
-    pub fn withdraw_vulnerable(ctx: Context<Withdraw>, amount: u64) -> Result<()> {
-        vulnerable::missing_signer::withdraw(ctx, amount)
-    }
-
-    pub fn withdraw_secure(ctx: Context<WithdrawSecure>, amount: u64) -> Result<()> {
-        secure::missing_signer::withdraw(ctx, amount)
-    }
-
-    pub fn update_owner_vulnerable(ctx: Context<UpdateOwner>) -> Result<()> {
-        vulnerable::missing_owner_check::update_owner(ctx)
-    }
-
-    pub fn update_owner_secure(ctx: Context<UpdateOwnerSecure>) -> Result<()> {
-        secure::missing_owner_check::update_owner(ctx)
-    }
-
-    pub fn subtract_vulnerable(ctx: Context<Withdraw>, amount: u64) -> Result<()> {
-        vulnerable::integer_overflow::subtract(ctx, amount)
-    }
-
-    pub fn subtract_secure(ctx: Context<WithdrawSecure>, amount: u64) -> Result<()> {
-        secure::integer_overflow::subtract(ctx, amount)
-    }
-
-    pub fn access_vault_vulnerable(ctx: Context<AccessVault>) -> Result<()> {
-        vulnerable::unsafe_pda::access_vault(ctx)
-    }
-
-    pub fn access_vault_secure(ctx: Context<AccessVaultSecure>) -> Result<()> {
-        secure::unsafe_pda::access_vault(ctx)
-    }
-
-    pub fn transfer_vulnerable(ctx: Context<TransferBetweenVaults>, amount: u64) -> Result<()> {
-        vulnerable::duplicate_accounts::transfer(ctx, amount)
-    }
-
-    pub fn transfer_secure(ctx: Context<TransferBetweenVaultsSecure>, amount: u64) -> Result<()> {
-        secure::duplicate_accounts::transfer(ctx, amount)
     }
 }
+
+// ============================================================================
+// ACCOUNT CONTEXTS
+// ============================================================================
 
 #[derive(Accounts)]
 pub struct Initialize {}
 
-// Initialization account contexts
+// --- Initialization ---
 #[derive(Accounts)]
-pub struct InitVault<'info> {
-    #[account(init, payer = payer, space = 8 + 32 + 8)]
-    pub vault: Account<'info, state::Vault>,
+pub struct InitTreasury<'info> {
+    #[account(init, payer = authority, space = 8 + 32 + 8)]
+    pub treasury: Account<'info, state::BankTreasury>,
     #[account(mut)]
-    pub payer: Signer<'info>,
-    pub system_program: Program<'info, System>,
-}
-
-#[derive(Accounts)]
-pub struct InitVaultPda<'info> {
-    #[account(init, payer = payer, seeds = [b"vault", authority.key().as_ref()], bump, space = 8 + 32 + 8)]
-    pub vault: Account<'info, state::Vault>,
-    #[account(mut)]
-    pub payer: Signer<'info>,
     pub authority: Signer<'info>,
     pub system_program: Program<'info, System>,
 }
 
 #[derive(Accounts)]
-pub struct InitConfig<'info> {
-    #[account(init, payer = payer, space = 8 + 32)]
-    pub config: Account<'info, state::Config>,
+pub struct InitSon<'info> {
+    #[account(
+        init,
+        payer = payer,
+        space = 8 + 32 + 8,
+        seeds = [b"son", father.key().as_ref()],
+        bump
+    )]
+    pub son: Account<'info, state::Son>,
+    pub father: Signer<'info>,
     #[account(mut)]
     pub payer: Signer<'info>,
     pub system_program: Program<'info, System>,
 }
 
-// Account structures for vulnerable patterns
+// --- 1. Claim Check ---
 #[derive(Accounts)]
-pub struct Withdraw<'info> {
+pub struct ClaimCheckVulnerable<'info> {
     #[account(mut)]
-    pub vault: Account<'info, state::Vault>,
-    /// CHECK: intentionally unchecked for vulnerable example
-    pub authority: AccountInfo<'info>,
+    pub treasury: Account<'info, state::BankTreasury>,
+    /// CHECK: Intentionally unchecked - vulnerable example
+    pub father: AccountInfo<'info>,
+    #[account(mut)]
+    pub son: Account<'info, state::Son>,
 }
 
 #[derive(Accounts)]
-pub struct UpdateOwner<'info> {
+pub struct ClaimCheckSecure<'info> {
     #[account(mut)]
-    pub config: Account<'info, state::Config>,
+    pub treasury: Account<'info, state::BankTreasury>,
+    pub father: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [b"son", father.key().as_ref()],
+        bump,
+        constraint = son.father == father.key() @ state::CustomError::NotFathersSon
+    )]
+    pub son: Account<'info, state::Son>,
+}
+
+// --- 2. Transfer Treasury ---
+#[derive(Accounts)]
+pub struct TransferTreasuryVulnerable<'info> {
+    #[account(mut)]
+    pub treasury: Account<'info, state::BankTreasury>,
     pub new_owner: SystemAccount<'info>,
 }
 
 #[derive(Accounts)]
-pub struct AccessVault<'info> {
+pub struct TransferTreasurySecure<'info> {
     #[account(mut)]
-    pub vault: Account<'info, state::Vault>,
-}
-
-// Account structures for secure patterns
-#[derive(Accounts)]
-pub struct WithdrawSecure<'info> {
-    #[account(mut)]
-    pub vault: Account<'info, state::Vault>,
-    pub authority: Signer<'info>,
-}
-
-#[derive(Accounts)]
-pub struct UpdateOwnerSecure<'info> {
-    #[account(mut)]
-    pub config: Account<'info, state::Config>,
+    pub treasury: Account<'info, state::BankTreasury>,
     pub authority: Signer<'info>,
     pub new_owner: SystemAccount<'info>,
 }
 
+// --- 3. Access Son ---
 #[derive(Accounts)]
-pub struct AccessVaultSecure<'info> {
-    #[account(mut, seeds = [b"vault", authority.key().as_ref()], bump)]
-    pub vault: Account<'info, state::Vault>,
+pub struct AccessSonVulnerable<'info> {
+    #[account(mut)]
+    pub son: Account<'info, state::Son>,
+}
+
+#[derive(Accounts)]
+pub struct AccessSonSecure<'info> {
+    #[account(
+        mut,
+        seeds = [b"son", authority.key().as_ref()],
+        bump,
+        constraint = son.father == authority.key() @ state::CustomError::NotFathersSon
+    )]
+    pub son: Account<'info, state::Son>,
+    pub authority: Signer<'info>,
+}
+
+// --- 4. Allowance ---
+#[derive(Accounts)]
+pub struct AllowanceVulnerable<'info> {
+    #[account(mut)]
+    pub son: Account<'info, state::Son>,
+}
+
+#[derive(Accounts)]
+pub struct AllowanceSecure<'info> {
+    #[account(
+        mut,
+        seeds = [b"son", authority.key().as_ref()],
+        bump,
+        constraint = son.father == authority.key() @ state::CustomError::NotFathersSon
+    )]
+    pub son: Account<'info, state::Son>,
+    pub authority: Signer<'info>,
+}
+
+// --- 5. Unsafe CPI ---
+#[derive(Accounts)]
+pub struct UnsafeCpiVulnerable<'info> {
+    /// CHECK: User-supplied program - vulnerable example
+    pub target_program: AccountInfo<'info>,
     pub authority: Signer<'info>,
 }
 
 #[derive(Accounts)]
-pub struct TransferBetweenVaults<'info> {
-    #[account(mut)]
-    pub from_vault: Account<'info, state::Vault>,
-    #[account(mut)]
-    pub to_vault: Account<'info, state::Vault>,
+pub struct UnsafeCpiSecure<'info> {
+    /// CHECK: Validated in handler
+    pub target_program: AccountInfo<'info>,
     pub authority: Signer<'info>,
 }
-
-#[derive(Accounts)]
-pub struct TransferBetweenVaultsSecure<'info> {
-    #[account(mut)]
-    pub from_vault: Account<'info, state::Vault>,
-    #[account(mut)]
-    pub to_vault: Account<'info, state::Vault>,
-    pub authority: Signer<'info>,
-}
-
-// Re-export modules
-pub mod vulnerable;
-pub mod secure;
-pub mod state;

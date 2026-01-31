@@ -6,6 +6,9 @@ edition = "2021"
 [lib]
 crate-type = ["lib", "cdylib"]
 
+[features]
+idl-build = []
+
 [dependencies]
 pinocchio = { workspace = true }
 pinocchio-log = { workspace = true }
@@ -13,8 +16,7 @@ pinocchio-system = { workspace = true }
 pinocchio-pubkey = {workspace = true}
 shank.workspace = true
 
-[features]
-idl-build = ["anchor-lang/idl-build"]
+
 
 [dev-dependencies]
 litesvm = "0.9.1"

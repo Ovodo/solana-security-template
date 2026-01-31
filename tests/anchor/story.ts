@@ -1,0 +1,329 @@
+import * as anchor from "@coral-xyz/anchor";
+import { Program } from "@coral-xyz/anchor";
+import { SecurityTemplate } from "../../target/types/security_template";
+import { Keypair, PublicKey, SystemProgram } from "@solana/web3.js";
+import { expect } from "chai";
+
+describe("Father-Son-Bank Security Story", () => {
+    const provider = anchor.AnchorProvider.env();
+    anchor.setProvider(provider);
+    const program = anchor.workspace.SecurityTemplate as Program<SecurityTemplate>;
+
+    let father: Keypair;
+    let treasury: Keypair;
+    let sonPda: PublicKey;
+
+    beforeEach(async () => {
+        father = Keypair.generate();
+        treasury = Keypair.generate();
+
+        // Airdrop SOL to father
+        const sig = await provider.connection.requestAirdrop(father.publicKey, 2e9);
+        await provider.connection.confirmTransaction(sig);
+
+        // Derive Son PDA
+        [sonPda] = PublicKey.findProgramAddressSync(
+            [Buffer.from("son"), father.publicKey.toBuffer()],
+            program.programId
+        );
+    });
+
+    async function setupTreasury(balance: number) {
+        await program.methods
+            .initTreasury(new anchor.BN(balance))
+            .accounts({
+                treasury: treasury.publicKey,
+                authority: father.publicKey,
+                systemProgram: SystemProgram.programId,
+            })
+            .signers([father, treasury])
+            .rpc();
+    }
+
+    async function setupSon() {
+        await program.methods
+            .initSon()
+            .accounts({
+                son: sonPda,
+                father: father.publicKey,
+                payer: father.publicKey,
+                systemProgram: SystemProgram.programId,
+            })
+            .signers([father])
+            .rpc();
+    }
+
+    // ========================================================================
+    // 1. MISSING SIGNER CHECK
+    // ========================================================================
+    describe("1. Missing Signer Check", () => {
+        beforeEach(async () => {
+            await setupTreasury(1000);
+            await setupSon();
+        });
+
+        it("❌ VULNERABLE: Anyone can claim without Father signing", async () => {
+            // No father signature required - just pass pubkey
+            await program.methods
+                .claimCheckVulnerable(new anchor.BN(500))
+                .accounts({
+                    treasury: treasury.publicKey,
+                    father: father.publicKey, // Just pubkey, no signature!
+                    son: sonPda,
+                })
+                .rpc(); // Provider wallet pays, no extra signers needed
+
+            const treasuryAccount = await program.account.bankTreasury.fetch(treasury.publicKey);
+            expect(treasuryAccount.balance.toNumber()).to.equal(500);
+            console.log("    → Treasury drained without Father's signature!");
+        });
+
+        it("✅ SECURE: Requires Father's signature", async () => {
+            try {
+                await program.methods
+                    .claimCheckSecure(new anchor.BN(500))
+                    .accounts({
+                        treasury: treasury.publicKey,
+                        father: father.publicKey,
+                        son: sonPda,
+                    })
+                    .rpc(); // Missing father signature
+                expect.fail("Should have failed");
+            } catch (e) {
+                expect(e.message).to.include("Signature verification failed");
+                console.log("    → Correctly rejected: Father must sign");
+            }
+        });
+
+        it("✅ SECURE: Works with Father's signature", async () => {
+            await program.methods
+                .claimCheckSecure(new anchor.BN(500))
+                .accounts({
+                    treasury: treasury.publicKey,
+                    father: father.publicKey,
+                    son: sonPda,
+                })
+                .signers([father])
+                .rpc();
+
+            const treasuryAccount = await program.account.bankTreasury.fetch(treasury.publicKey);
+            expect(treasuryAccount.balance.toNumber()).to.equal(500);
+        });
+    });
+
+    // ========================================================================
+    // 2. MISSING OWNER CHECK
+    // ========================================================================
+    describe("2. Missing Owner Check", () => {
+        let newOwner: Keypair;
+
+        beforeEach(async () => {
+            await setupTreasury(1000);
+            newOwner = Keypair.generate();
+        });
+
+        it("❌ VULNERABLE: Anyone can change treasury owner", async () => {
+            await program.methods
+                .transferTreasuryVulnerable()
+                .accounts({
+                    treasury: treasury.publicKey,
+                    newOwner: newOwner.publicKey,
+                })
+                .rpc();
+
+            const treasuryAccount = await program.account.bankTreasury.fetch(treasury.publicKey);
+            expect(treasuryAccount.owner.toString()).to.equal(newOwner.publicKey.toString());
+            console.log("    → Treasury ownership stolen!");
+        });
+
+        it("✅ SECURE: Only current owner can transfer", async () => {
+            const attacker = Keypair.generate();
+            const sig = await provider.connection.requestAirdrop(attacker.publicKey, 1e9);
+            await provider.connection.confirmTransaction(sig);
+
+            try {
+                await program.methods
+                    .transferTreasurySecure()
+                    .accounts({
+                        treasury: treasury.publicKey,
+                        authority: attacker.publicKey,
+                        newOwner: attacker.publicKey,
+                    })
+                    .signers([attacker])
+                    .rpc();
+                expect.fail("Should have failed");
+            } catch (e) {
+                expect(e.message).to.include("Unauthorized");
+                console.log("    → Correctly rejected: Not the owner");
+            }
+        });
+    });
+
+    // ========================================================================
+    // 3. UNSAFE PDA
+    // ========================================================================
+    describe("3. Unsafe PDA", () => {
+        beforeEach(async () => {
+            await setupSon();
+        });
+
+        it("❌ VULNERABLE: Accepts any Son account without PDA check", async () => {
+            await program.methods
+                .accessSonVulnerable()
+                .accounts({
+                    son: sonPda,
+                })
+                .rpc();
+
+            const sonAccount = await program.account.son.fetch(sonPda);
+            expect(sonAccount.allowance.toNumber()).to.equal(100);
+            console.log("    → Son account modified without authority!");
+        });
+
+        it("✅ SECURE: Requires valid PDA + authority", async () => {
+            await program.methods
+                .accessSonSecure()
+                .accounts({
+                    son: sonPda,
+                    authority: father.publicKey,
+                })
+                .signers([father])
+                .rpc();
+
+            const sonAccount = await program.account.son.fetch(sonPda);
+            expect(sonAccount.allowance.toNumber()).to.equal(100);
+        });
+
+        it("✅ SECURE: Rejects wrong authority (PDA mismatch)", async () => {
+            const attacker = Keypair.generate();
+            const sig = await provider.connection.requestAirdrop(attacker.publicKey, 1e9);
+            await provider.connection.confirmTransaction(sig);
+
+            try {
+                await program.methods
+                    .accessSonSecure()
+                    .accounts({
+                        son: sonPda, // Father's son PDA
+                        authority: attacker.publicKey, // Wrong authority
+                    })
+                    .signers([attacker])
+                    .rpc();
+                expect.fail("Should have failed");
+            } catch (e) {
+                expect(e.message).to.include("seeds");
+                console.log("    → Correctly rejected: PDA doesn't match authority");
+            }
+        });
+    });
+
+    // ========================================================================
+    // 4. INTEGER OVERFLOW
+    // ========================================================================
+    describe("4. Integer Overflow", () => {
+        beforeEach(async () => {
+            await setupSon();
+        });
+
+        it("❌ VULNERABLE: Allowance wraps on overflow", async () => {
+            const hugeAmount = new anchor.BN("18446744073709551615"); // u64::MAX
+
+            await program.methods
+                .addAllowanceVulnerable(hugeAmount)
+                .accounts({
+                    son: sonPda,
+                })
+                .rpc();
+
+            const sonAccount = await program.account.son.fetch(sonPda);
+            console.log("    → Wrapped allowance:", sonAccount.allowance.toString());
+            // Value wrapped around!
+        });
+
+        it("✅ SECURE: Rejects overflow", async () => {
+            // First add some allowance so overflow can happen
+            await program.methods
+                .addAllowanceSecure(new anchor.BN(100))
+                .accounts({
+                    son: sonPda,
+                    authority: father.publicKey,
+                })
+                .signers([father])
+                .rpc();
+
+            // Now try to add u64::MAX which should overflow
+            const hugeAmount = new anchor.BN("18446744073709551615");
+
+            try {
+                await program.methods
+                    .addAllowanceSecure(hugeAmount)
+                    .accounts({
+                        son: sonPda,
+                        authority: father.publicKey,
+                    })
+                    .signers([father])
+                    .rpc();
+                expect.fail("Should have failed");
+            } catch (e) {
+                expect(e.message).to.include("Overflow");
+                console.log("    → Correctly rejected: Overflow detected");
+            }
+        });
+
+        it("✅ SECURE: Normal amounts work", async () => {
+            await program.methods
+                .addAllowanceSecure(new anchor.BN(100))
+                .accounts({
+                    son: sonPda,
+                    authority: father.publicKey,
+                })
+                .signers([father])
+                .rpc();
+
+            const sonAccount = await program.account.son.fetch(sonPda);
+            expect(sonAccount.allowance.toNumber()).to.equal(100);
+        });
+    });
+
+    // ========================================================================
+    // 5. UNSAFE CPI
+    // ========================================================================
+    describe("5. Unsafe CPI", () => {
+        it("❌ VULNERABLE: Attempts CPI to any program", async () => {
+            const fakeProgram = Keypair.generate();
+
+            try {
+                await program.methods
+                    .unsafeCpiVulnerable()
+                    .accounts({
+                        targetProgram: fakeProgram.publicKey,
+                        authority: father.publicKey,
+                    })
+                    .signers([father])
+                    .rpc();
+            } catch (e) {
+                // CPI fails because program doesn't exist
+                // But the vulnerability is it TRIED to call it
+                console.log("    → CPI attempted (failed because program missing)");
+            }
+        });
+
+        it("✅ SECURE: Rejects untrusted programs", async () => {
+            const untrustedProgram = Keypair.generate();
+
+            try {
+                await program.methods
+                    .unsafeCpiSecure()
+                    .accounts({
+                        targetProgram: untrustedProgram.publicKey,
+                        authority: father.publicKey,
+                    })
+                    .signers([father])
+                    .rpc();
+                expect.fail("Should have failed");
+            } catch (e) {
+                expect(e.message).to.include("Unauthorized");
+                console.log("    → Correctly rejected: Untrusted program");
+            }
+        });
+    });
+});
