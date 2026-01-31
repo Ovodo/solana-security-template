@@ -2,11 +2,13 @@ import * as anchor from '@anchor-lang/core';
 import assert from 'assert';
 import BN from 'bn.js';
 import { Keypair, SystemProgram } from '@solana/web3.js';
+import { SecurityTemplate } from '../../target/types/security_template';
+
 
 describe('overflow', () => {
     const provider = anchor.AnchorProvider.env();
     anchor.setProvider(provider);
-    const program = anchor.workspace.SecurityTemplate as anchor.Program<any>;
+    const program = anchor.workspace.SecurityTemplate as anchor.Program<SecurityTemplate>;
 
     it('vulnerable subtract underflows (wrapping)', async () => {
         const vault = Keypair.generate();

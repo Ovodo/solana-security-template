@@ -78,63 +78,7 @@ pub mod security_template {
 #[derive(Accounts)]
 pub struct Initialize {}
 
-// Thin shared account context types used by wrappers
-#[derive(Accounts)]
-pub struct Withdraw<'info> {
-    #[account(mut)]
-    pub vault: Account<'info, state::Vault>,
-
-    /// CHECK: intentionally unchecked for vulnerable example
-    pub authority: AccountInfo<'info>,
-}
-
-#[derive(Accounts)]
-pub struct WithdrawSecure<'info> {
-    #[account(mut)]
-    pub vault: Account<'info, state::Vault>,
-
-    pub authority: Signer<'info>,
-}
-
-#[derive(Accounts)]
-pub struct UpdateOwner<'info> {
-    #[account(mut)]
-    pub config: Account<'info, state::Config>,
-
-    pub new_owner: SystemAccount<'info>,
-}
-
-#[derive(Accounts)]
-pub struct UpdateOwnerSecure<'info> {
-    #[account(mut)]
-    pub config: Account<'info, state::Config>,
-
-    pub authority: Signer<'info>,
-    pub new_owner: SystemAccount<'info>,
-}
-
-#[derive(Accounts)]
-pub struct Transfer<'info> {
-    /// CHECK: vulnerable example doesn't validate
-    pub source: AccountInfo<'info>,
-    /// CHECK: vulnerable example doesn't validate
-    pub dest: AccountInfo<'info>,
-    /// CHECK: vulnerable example doesn't validate
-    pub authority: AccountInfo<'info>,
-}
-
-#[derive(Accounts)]
-pub struct TransferSecure<'info> {
-    /// PDA enforced in the secure example (see module)
-    #[account(mut, seeds = [b"vault", authority.key().as_ref()], bump)]
-    pub vault: Account<'info, state::Vault>,
-    pub authority: Signer<'info>,
-    /// CHECK: destination
-    #[account(mut)]
-    pub dest: AccountInfo<'info>,
-    pub system_program: Program<'info, System>,
-}
-
+// Initialization account contexts
 #[derive(Accounts)]
 pub struct InitVault<'info> {
     #[account(init, payer = payer, space = 8 + 32 + 8)]
@@ -163,10 +107,64 @@ pub struct InitConfig<'info> {
     pub system_program: Program<'info, System>,
 }
 
+// Account structures for vulnerable patterns
+#[derive(Accounts)]
+pub struct Withdraw<'info> {
+    #[account(mut)]
+    pub vault: Account<'info, state::Vault>,
+    /// CHECK: intentionally unchecked for vulnerable example
+    pub authority: AccountInfo<'info>,
+}
+
+#[derive(Accounts)]
+pub struct UpdateOwner<'info> {
+    #[account(mut)]
+    pub config: Account<'info, state::Config>,
+    pub new_owner: SystemAccount<'info>,
+}
+
+#[derive(Accounts)]
+pub struct Transfer<'info> {
+    /// CHECK: vulnerable example doesn't validate
+    pub source: AccountInfo<'info>,
+    /// CHECK: vulnerable example doesn't validate
+    pub dest: AccountInfo<'info>,
+    /// CHECK: vulnerable example doesn't validate
+    pub authority: AccountInfo<'info>,
+}
+
 #[derive(Accounts)]
 pub struct AccessVault<'info> {
     #[account(mut)]
     pub vault: Account<'info, state::Vault>,
+}
+
+// Account structures for secure patterns
+#[derive(Accounts)]
+pub struct WithdrawSecure<'info> {
+    #[account(mut)]
+    pub vault: Account<'info, state::Vault>,
+    pub authority: Signer<'info>,
+}
+
+#[derive(Accounts)]
+pub struct UpdateOwnerSecure<'info> {
+    #[account(mut)]
+    pub config: Account<'info, state::Config>,
+    pub authority: Signer<'info>,
+    pub new_owner: SystemAccount<'info>,
+}
+
+#[derive(Accounts)]
+pub struct TransferSecure<'info> {
+    /// PDA enforced in the secure example (see module)
+    #[account(mut, seeds = [b"vault", authority.key().as_ref()], bump)]
+    pub vault: Account<'info, state::Vault>,
+    pub authority: Signer<'info>,
+    /// CHECK: destination
+    #[account(mut)]
+    pub dest: AccountInfo<'info>,
+    pub system_program: Program<'info, System>,
 }
 
 #[derive(Accounts)]

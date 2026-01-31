@@ -2,7 +2,7 @@ import * as anchor from '@anchor-lang/core';
 import assert from 'assert';
 import { Keypair, SystemProgram, PublicKey } from '@solana/web3.js';
 import BN from 'bn.js';
-import { SecurityTemplate } from '../target/types/security_template';
+import { SecurityTemplate } from '../../target/types/security_template';
 
 describe('missing_signer', () => {
     const provider = anchor.AnchorProvider.env();

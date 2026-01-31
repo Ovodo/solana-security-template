@@ -2,11 +2,13 @@ import * as anchor from '@anchor-lang/core';
 import assert from 'assert';
 import BN from 'bn.js';
 import { Keypair, SystemProgram } from '@solana/web3.js';
+import { SecurityTemplate } from '../../target/types/security_template';
+
 
 describe('owner_check', () => {
     const provider = anchor.AnchorProvider.env();
     anchor.setProvider(provider);
-    const program = anchor.workspace.SecurityTemplate as anchor.Program<any>;
+    const program = anchor.workspace.SecurityTemplate as anchor.Program<SecurityTemplate>;
 
     it('vulnerable update_owner allows hijack', async () => {
         const config = anchor.web3.Keypair.generate();

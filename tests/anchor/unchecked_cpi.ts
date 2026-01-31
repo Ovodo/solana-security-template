@@ -2,11 +2,13 @@ import * as anchor from '@anchor-lang/core';
 import assert from 'assert';
 import BN from 'bn.js';
 import { Keypair, SystemProgram, PublicKey } from '@solana/web3.js';
+import { SecurityTemplate } from '../../target/types/security_template';
+
 
 describe('unchecked_cpi', () => {
     const provider = anchor.AnchorProvider.env();
     anchor.setProvider(provider);
-    const program = anchor.workspace.SecurityTemplate as anchor.Program<any>;
+    const program = anchor.workspace.SecurityTemplate as anchor.Program<SecurityTemplate>;
 
     it('vulnerable unsafe_transfer fails when using PDA (no invoke_signed)', async () => {
         const authority = provider.wallet.publicKey;

@@ -21,7 +21,10 @@ custom-panic = []
 
 
 [dependencies]
-anchor-lang = "0.32.1"
+anchor-lang = { workspace = true }
+
+[package.metadata]
+note = "using workspace anchor-lang"
 
 
 [lints.rust]
