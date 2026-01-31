@@ -25,4 +25,7 @@ pub enum CustomError {
 
     #[msg("This is not the Father's Son")]
     NotFathersSon,
+
+    #[msg("Duplicate accounts not allowed")]
+    DuplicateAccounts,
 }

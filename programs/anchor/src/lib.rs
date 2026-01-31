@@ -20,11 +20,11 @@ pub mod security_template {
     // Story: Someone claims to be sent by Father without Father's signature
     // ========================================================================
     pub fn claim_check_vulnerable(ctx: Context<ClaimCheckVulnerable>, amount: u64) -> Result<()> {
-        vulnerable::story_claim::claim(ctx, amount)
+        vulnerable::unsigned_allowance_claim::claim(ctx, amount)
     }
 
     pub fn claim_check_secure(ctx: Context<ClaimCheckSecure>, amount: u64) -> Result<()> {
-        secure::story_claim::claim(ctx, amount)
+        secure::unsigned_allowance_claim::claim(ctx, amount)
     }
 
     // ========================================================================
@@ -32,11 +32,11 @@ pub mod security_template {
     // Story: Anyone can change treasury owner without authorization
     // ========================================================================
     pub fn transfer_treasury_vulnerable(ctx: Context<TransferTreasuryVulnerable>) -> Result<()> {
-        vulnerable::story_owner::transfer(ctx)
+        vulnerable::treasury_takeover::transfer(ctx)
     }
 
     pub fn transfer_treasury_secure(ctx: Context<TransferTreasurySecure>) -> Result<()> {
-        secure::story_owner::transfer(ctx)
+        secure::treasury_takeover::transfer(ctx)
     }
 
     // ========================================================================
@@ -44,11 +44,11 @@ pub mod security_template {
     // Story: Fake Son account is accepted without PDA validation
     // ========================================================================
     pub fn access_son_vulnerable(ctx: Context<AccessSonVulnerable>) -> Result<()> {
-        vulnerable::story_pda::access(ctx)
+        vulnerable::fake_account_injection::access(ctx)
     }
 
     pub fn access_son_secure(ctx: Context<AccessSonSecure>) -> Result<()> {
-        secure::story_pda::access(ctx)
+        secure::fake_account_injection::access(ctx)
     }
 
     // ========================================================================
@@ -56,11 +56,11 @@ pub mod security_template {
     // Story: Huge amount causes allowance to overflow and wrap
     // ========================================================================
     pub fn add_allowance_vulnerable(ctx: Context<AllowanceVulnerable>, amount: u64) -> Result<()> {
-        vulnerable::story_overflow::add_allowance(ctx, amount)
+        vulnerable::allowance_overflow::add_allowance(ctx, amount)
     }
 
     pub fn add_allowance_secure(ctx: Context<AllowanceSecure>, amount: u64) -> Result<()> {
-        secure::story_overflow::add_allowance(ctx, amount)
+        secure::allowance_overflow::add_allowance(ctx, amount)
     }
 
     // ========================================================================
@@ -68,11 +68,23 @@ pub mod security_template {
     // Story: Bank forwards Father's authority to an untrusted program
     // ========================================================================
     pub fn unsafe_cpi_vulnerable(ctx: Context<UnsafeCpiVulnerable>) -> Result<()> {
-        vulnerable::unsafe_cpi::call(ctx)
+        vulnerable::malicious_cpi_forward::call(ctx)
     }
 
     pub fn unsafe_cpi_secure(ctx: Context<UnsafeCpiSecure>) -> Result<()> {
-        secure::unsafe_cpi::call(ctx)
+        secure::malicious_cpi_forward::call(ctx)
+    }
+
+    // ========================================================================
+    // 6. TWIN ACCOUNT FRAUD (Duplicate Accounts)
+    // Story: Scammer presents as both depositor AND recipient of transfer
+    // ========================================================================
+    pub fn transfer_allowance_vulnerable(ctx: Context<TransferAllowanceVulnerable>, amount: u64) -> Result<()> {
+        vulnerable::twin_account_fraud::transfer_allowance(ctx, amount)
+    }
+
+    pub fn transfer_allowance_secure(ctx: Context<TransferAllowanceSecure>, amount: u64) -> Result<()> {
+        secure::twin_account_fraud::transfer_allowance(ctx, amount)
     }
 
     // ========================================================================
@@ -217,5 +229,26 @@ pub struct UnsafeCpiVulnerable<'info> {
 pub struct UnsafeCpiSecure<'info> {
     /// CHECK: Validated in handler
     pub target_program: AccountInfo<'info>,
+    pub authority: Signer<'info>,
+}
+
+// --- 6. Twin Account Fraud ---
+#[derive(Accounts)]
+pub struct TransferAllowanceVulnerable<'info> {
+    #[account(mut)]
+    pub from_son: Account<'info, state::Son>,
+    #[account(mut)]
+    pub to_son: Account<'info, state::Son>,
+}
+
+#[derive(Accounts)]
+pub struct TransferAllowanceSecure<'info> {
+    #[account(
+        mut,
+        constraint = from_son.key() != to_son.key() @ state::CustomError::DuplicateAccounts
+    )]
+    pub from_son: Account<'info, state::Son>,
+    #[account(mut)]
+    pub to_son: Account<'info, state::Son>,
     pub authority: Signer<'info>,
 }

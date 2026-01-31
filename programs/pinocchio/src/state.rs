@@ -1,31 +1,104 @@
-/// Central Config account data structure used by all security pattern examples.
-/// This allows clear demonstration of different attack patterns using the same data layout.
+// ============================================================================
+// FATHER-SON-BANK STORY STATE STRUCTURES
+// ============================================================================
+
+/// Son account - PDA derived from Father's pubkey
+/// Represents the Father's child who can receive allowance
+///
+/// Layout:
+/// - bytes 0..32: father pubkey (32 bytes)
+/// - bytes 32..40: allowance u64 (8 bytes)
+/// - bytes 40..41: bump u8 (1 byte)
+/// Total: 41 bytes
+pub struct Son {
+    pub father: [u8; 32],
+    pub allowance: u64,
+    pub bump: u8,
+}
+
+impl Son {
+    pub const LEN: usize = 41;
+    pub const SEED_PREFIX: &'static [u8] = b"son";
+
+    /// Read Son from account data
+    pub fn from_bytes(data: &[u8]) -> Result<Self, &'static str> {
+        if data.len() < Self::LEN {
+            return Err("Account data too small for Son");
+        }
+
+        let father: [u8; 32] = data[0..32].try_into().map_err(|_| "Invalid father bytes")?;
+        let allowance_bytes: [u8; 8] = data[32..40].try_into().map_err(|_| "Invalid allowance bytes")?;
+        let allowance = u64::from_le_bytes(allowance_bytes);
+        let bump = data[40];
+
+        Ok(Self { father, allowance, bump })
+    }
+
+    /// Write father pubkey to account data
+    pub fn write_father(data: &mut [u8], father: &[u8; 32]) -> Result<(), &'static str> {
+        if data.len() < 32 {
+            return Err("Insufficient space for father");
+        }
+        data[0..32].copy_from_slice(father);
+        Ok(())
+    }
+
+    /// Write allowance to account data
+    pub fn write_allowance(data: &mut [u8], allowance: u64) -> Result<(), &'static str> {
+        if data.len() < 40 {
+            return Err("Insufficient space for allowance");
+        }
+        data[32..40].copy_from_slice(&allowance.to_le_bytes());
+        Ok(())
+    }
+
+    /// Read allowance from account data
+    pub fn read_allowance(data: &[u8]) -> Result<u64, &'static str> {
+        if data.len() < 40 {
+            return Err("Account data too small");
+        }
+        let allowance_bytes: [u8; 8] = data[32..40].try_into().map_err(|_| "Invalid allowance bytes")?;
+        Ok(u64::from_le_bytes(allowance_bytes))
+    }
+
+    /// Initialize Son account data
+    pub fn initialize(data: &mut [u8], father: &[u8; 32], bump: u8) -> Result<(), &'static str> {
+        if data.len() < Self::LEN {
+            return Err("Insufficient space for Son");
+        }
+        data[0..32].copy_from_slice(father);
+        data[32..40].copy_from_slice(&0u64.to_le_bytes());
+        data[40] = bump;
+        Ok(())
+    }
+}
+
+/// BankTreasury account - stores funds with an owner
+/// Represents the Bank's vault that holds the Father's funds
 ///
 /// Layout:
 /// - bytes 0..32: owner pubkey (32 bytes)
-/// - bytes 32..40: amount u64 (8 bytes)
+/// - bytes 32..40: balance u64 (8 bytes)
 /// Total: 40 bytes
-pub struct Config<'a> {
-    pub owner: &'a [u8; 32],
-    pub amount: u64,
+pub struct BankTreasury {
+    pub owner: [u8; 32],
+    pub balance: u64,
 }
 
-impl<'a> Config<'a> {
+impl BankTreasury {
     pub const LEN: usize = 40;
 
-    /// Read Config from account data
-    pub fn from_bytes(data: &'a [u8]) -> Result<Self, &'static str> {
+    /// Read BankTreasury from account data
+    pub fn from_bytes(data: &[u8]) -> Result<Self, &'static str> {
         if data.len() < Self::LEN {
-            return Err("Account data too small");
+            return Err("Account data too small for BankTreasury");
         }
 
-        let owner = data[0..32].try_into().map_err(|_| "Invalid owner bytes")?;
-        let amount_bytes: [u8; 8] = data[32..40]
-            .try_into()
-            .map_err(|_| "Invalid amount bytes")?;
-        let amount = u64::from_le_bytes(amount_bytes);
+        let owner: [u8; 32] = data[0..32].try_into().map_err(|_| "Invalid owner bytes")?;
+        let balance_bytes: [u8; 8] = data[32..40].try_into().map_err(|_| "Invalid balance bytes")?;
+        let balance = u64::from_le_bytes(balance_bytes);
 
-        Ok(Self { owner, amount })
+        Ok(Self { owner, balance })
     }
 
     /// Write owner to account data
@@ -37,72 +110,33 @@ impl<'a> Config<'a> {
         Ok(())
     }
 
-    /// Write amount to account data
-    pub fn write_amount(data: &mut [u8], amount: u64) -> Result<(), &'static str> {
+    /// Write balance to account data
+    pub fn write_balance(data: &mut [u8], balance: u64) -> Result<(), &'static str> {
         if data.len() < Self::LEN {
-            return Err("Insufficient space for amount");
+            return Err("Insufficient space for balance");
         }
-        data[32..40].copy_from_slice(&amount.to_le_bytes());
+        data[32..40].copy_from_slice(&balance.to_le_bytes());
         Ok(())
     }
 
-    /// Read amount from account data
-    pub fn read_amount(data: &[u8]) -> Result<u64, &'static str> {
+    /// Read balance from account data
+    pub fn read_balance(data: &[u8]) -> Result<u64, &'static str> {
         if data.len() < Self::LEN {
             return Err("Account data too small");
         }
-        let amount_bytes: [u8; 8] = data[32..40]
-            .try_into()
-            .map_err(|_| "Invalid amount bytes")?;
-        Ok(u64::from_le_bytes(amount_bytes))
+        let balance_bytes: [u8; 8] = data[32..40].try_into().map_err(|_| "Invalid balance bytes")?;
+        Ok(u64::from_le_bytes(balance_bytes))
     }
-}
 
-/// PdaAccount for PDA demonstration
-/// Layout:
-/// - bytes 0..4: counter u32 (4 bytes)
-/// - bytes 4..5: bump u8 (1 byte)
-/// Total: 5 bytes
-pub struct PdaAccount {
-    pub counter: u32,
-    pub bump: u8,
-}
-
-impl PdaAccount {
-    pub const LEN: usize = 5;
-    pub const SEED_PREFIX: &'static [u8] = b"pda";
-
-    /// Read PdaAccount from account data
-    pub fn from_bytes(data: &[u8]) -> Result<Self, &'static str> {
+    /// Initialize BankTreasury account data
+    pub fn initialize(data: &mut [u8], owner: &[u8; 32], balance: u64) -> Result<(), &'static str> {
         if data.len() < Self::LEN {
-            return Err("Account data too small");
+            return Err("Insufficient space for BankTreasury");
         }
-
-        let counter_bytes: [u8; 4] = data[0..4]
-            .try_into()
-            .map_err(|_| "Invalid counter bytes")?;
-        let counter = u32::from_le_bytes(counter_bytes);
-        let bump = data[4];
-
-        Ok(Self { counter, bump })
-    }
-
-    /// Write counter to account data
-    pub fn write_counter(data: &mut [u8], counter: u32) -> Result<(), &'static str> {
-        if data.len() < 4 {
-            return Err("Insufficient space for counter");
-        }
-        data[0..4].copy_from_slice(&counter.to_le_bytes());
-        Ok(())
-    }
-
-    /// Initialize PdaAccount data
-    pub fn initialize(data: &mut [u8], bump: u8) -> Result<(), &'static str> {
-        if data.len() < Self::LEN {
-            return Err("Insufficient space for PdaAccount");
-        }
-        data[0..4].copy_from_slice(&0u32.to_le_bytes());
-        data[4] = bump;
+        data[0..32].copy_from_slice(owner);
+        data[32..40].copy_from_slice(&balance.to_le_bytes());
         Ok(())
     }
 }
+
+

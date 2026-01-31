@@ -1,5 +1,6 @@
-pub mod story_claim;
-pub mod story_owner;
-pub mod story_pda;
-pub mod story_overflow;
-pub mod unsafe_cpi;
+pub mod unsigned_allowance_claim;
+pub mod treasury_takeover;
+pub mod fake_account_injection;
+pub mod allowance_overflow;
+pub mod malicious_cpi_forward;
+pub mod twin_account_fraud;
