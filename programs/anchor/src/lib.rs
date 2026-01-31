@@ -50,14 +50,6 @@ pub mod security_template {
         secure::missing_owner_check::update_owner(ctx)
     }
 
-    pub fn unsafe_transfer_vulnerable(ctx: Context<Transfer>) -> Result<()> {
-        vulnerable::unchecked_cpi::unsafe_transfer(ctx)
-    }
-
-    pub fn safe_transfer_secure(ctx: Context<TransferSecure>) -> Result<()> {
-        secure::unchecked_cpi::safe_transfer(ctx)
-    }
-
     pub fn subtract_vulnerable(ctx: Context<Withdraw>, amount: u64) -> Result<()> {
         vulnerable::integer_overflow::subtract(ctx, amount)
     }
@@ -72,6 +64,14 @@ pub mod security_template {
 
     pub fn access_vault_secure(ctx: Context<AccessVaultSecure>) -> Result<()> {
         secure::unsafe_pda::access_vault(ctx)
+    }
+
+    pub fn transfer_vulnerable(ctx: Context<TransferBetweenVaults>, amount: u64) -> Result<()> {
+        vulnerable::duplicate_accounts::transfer(ctx, amount)
+    }
+
+    pub fn transfer_secure(ctx: Context<TransferBetweenVaultsSecure>, amount: u64) -> Result<()> {
+        secure::duplicate_accounts::transfer(ctx, amount)
     }
 }
 
@@ -124,16 +124,6 @@ pub struct UpdateOwner<'info> {
 }
 
 #[derive(Accounts)]
-pub struct Transfer<'info> {
-    /// CHECK: vulnerable example doesn't validate
-    pub source: AccountInfo<'info>,
-    /// CHECK: vulnerable example doesn't validate
-    pub dest: AccountInfo<'info>,
-    /// CHECK: vulnerable example doesn't validate
-    pub authority: AccountInfo<'info>,
-}
-
-#[derive(Accounts)]
 pub struct AccessVault<'info> {
     #[account(mut)]
     pub vault: Account<'info, state::Vault>,
@@ -156,21 +146,27 @@ pub struct UpdateOwnerSecure<'info> {
 }
 
 #[derive(Accounts)]
-pub struct TransferSecure<'info> {
-    /// PDA enforced in the secure example (see module)
-    #[account(mut, seeds = [b"vault", authority.key().as_ref()], bump)]
-    pub vault: Account<'info, state::Vault>,
-    pub authority: Signer<'info>,
-    /// CHECK: destination
-    #[account(mut)]
-    pub dest: AccountInfo<'info>,
-    pub system_program: Program<'info, System>,
-}
-
-#[derive(Accounts)]
 pub struct AccessVaultSecure<'info> {
     #[account(mut, seeds = [b"vault", authority.key().as_ref()], bump)]
     pub vault: Account<'info, state::Vault>,
+    pub authority: Signer<'info>,
+}
+
+#[derive(Accounts)]
+pub struct TransferBetweenVaults<'info> {
+    #[account(mut)]
+    pub from_vault: Account<'info, state::Vault>,
+    #[account(mut)]
+    pub to_vault: Account<'info, state::Vault>,
+    pub authority: Signer<'info>,
+}
+
+#[derive(Accounts)]
+pub struct TransferBetweenVaultsSecure<'info> {
+    #[account(mut)]
+    pub from_vault: Account<'info, state::Vault>,
+    #[account(mut)]
+    pub to_vault: Account<'info, state::Vault>,
     pub authority: Signer<'info>,
 }
 

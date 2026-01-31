@@ -24,4 +24,10 @@ pub enum CustomError {
 
     #[msg("Unauthorized")] 
     Unauthorized,
+
+    #[msg("Duplicate account detected")]
+    DuplicateAccount,
+
+    #[msg("Arithmetic overflow")]
+    ArithmeticOverflow,
 }

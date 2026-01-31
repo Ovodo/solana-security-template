@@ -20,8 +20,8 @@ wallet = "~/.config/solana/id.json"
 
 [scripts]
 test = "sleep 0.3 && yarn run ts-mocha -p ./tsconfig.json -t 1000000 \"tests/**/*.ts\""
-test_missing_signer = "yarn run ts-mocha -p ./tsconfig.json -t 1000000 \"tests/missing-signer/**/*.ts\""
-test_owner_check = "yarn run ts-mocha -p ./tsconfig.json -t 1000000 \"tests/missing-owner-check/**/*.ts\""
+test_missing_signer = "yarn run ts-mocha -p ./tsconfig.json -t 1000000 \"tests/anchor/missing_signer.ts\""
+test_owner_check = "yarn run ts-mocha -p ./tsconfig.json -t 1000000 \"tests/anchor/owner_check.ts\""
 test_overflow = "yarn run ts-mocha -p ./tsconfig.json -t 1000000 \"tests/anchor/overflow.ts\""
-test_unsafe_pda = "yarn run ts-mocha -p ./tsconfig.json -t 1000000 \"tests/unsafe-pda/**/*.ts\""
-test_unchecked_cpi = "yarn run ts-mocha -p ./tsconfig.json -t 1000000 \"tests/unchecked-cpi/**/*.ts\""
+test_unsafe_pda = "yarn run ts-mocha -p ./tsconfig.json -t 1000000 \"tests/anchor/unsafe_pda.ts\""
+test_duplicate_accounts = "yarn run ts-mocha -p ./tsconfig.json -t 1000000 \"tests/anchor/duplicate_accounts.ts\""
